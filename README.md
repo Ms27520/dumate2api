@@ -17,6 +17,14 @@
 
 ---
 
+## ⚠️ 免责声明 (Disclaimer)
+
+1. **个人学习与研究使用**：本项目仅供个人技术研究、接口兼容性调试与学习交流使用，**严禁用于任何商业营利、非法用���或大规模生产环境**。
+2. **版权与商标归属**：本项目涉及的“百度搭子”、“DuMate”、“百度千帆”及底层服务商标与版权均归其官方所有（百度 / 百度智能云）。本项目仅作为本地格式桥接适配中间件，不对官方客户端的稳定性、可用性及数据安全性作任何明示或暗示的保证。
+3. **服务条款遵从**：使用者在调用相关接口与服务时，必须严格遵守原服务商的用户协议与服务条款（Terms of Service）。若因使用者自身的不当调用或超额请求引发账号风控、限制或法律责任，均由使用者本人独立承担，本项目作者概不负责。
+
+---
+
 <a name="中文说明"></a>
 ## 💡 为什么需要 百度搭子 Dumate2api？
 
@@ -177,6 +185,12 @@ launchctl load ~/Library/LaunchAgents/com.user.dumate2api.plist
 ## 🌐 English Overview
 
 **百度搭子 Dumate2api** bridges the Baidu Qianfan "DuMate" desktop app to a 100% OpenAI-compatible API endpoint with support for both **Personal** and **Enterprise** editions.
+
+### ⚠️ Disclaimer
+
+1. **Personal & Educational Use Only**: This project is strictly intended for personal learning, interface compatibility testing, and research purposes. **Any commercial use, illegal activities, or production deployments are strictly prohibited.**
+2. **Trademarks & Copyrights**: All trademarks, brand names, and copyrights (including "DuMate", "Qianfan", and "Baidu") belong to their respective owners (Baidu, Inc. / Baidu AI Cloud). This tool acts solely as a local protocol bridge/adapter and is not officially affiliated with or endorsed by Baidu.
+3. **Compliance with Terms of Service**: Users must strictly comply with the Terms of Service of the respective platforms. The authors assume no liability for any account suspensions, disputes, or damages resulting from the use of this project.
 
 ### Key Highlights
 - **Dual Edition Auto-Detection**: Seamlessly supports both personal accounts and enterprise tenants (`X-Dumate-Tenant-Id`).
