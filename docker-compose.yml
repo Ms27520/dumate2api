@@ -1,0 +1,13 @@
+services:
+  dumate2api:
+    build: .
+    container_name: dumate2api
+    restart: unless-stopped
+    network_mode: "host"
+    environment:
+      - PORT=8792
+      - DUMATE_EDITION=${DUMATE_EDITION:-auto}
+      - DUMATE_AUTO_LAUNCH=false
+    env_file:
+      - path: .env
+        required: false

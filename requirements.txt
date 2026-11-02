@@ -1,0 +1,7 @@
+# 百度搭子 Dumate2api 核心基于 Python 3 标准库，无需安装任何额外依赖即可运行！
+# 本文件列出推荐的可选开发与测试包：
+# pip install -r requirements.txt
+
+python-dotenv>=1.0.0
+requests>=2.31.0
+pytest>=8.0.0
