@@ -118,6 +118,32 @@ python3 main.py
 - **API Key**: 任意非空字符串（如 `dumate-local`）
 - **Model**: `deepseek-v4.1` 或 `kimi-k3.1-pro`
 
+### 3. CLI 终端命令行交互模式
+```bash
+# 单次快速提问 (默��调用 DeepSeek V4.1 满血版)
+python3 main.py cli "请用 Python 写一个红黑树"
+
+# 管道输入调用
+git diff | python3 main.py cli "请帮我 review 这段改动"
+
+# 启动交互式 REPL 对话
+python3 main.py cli
+```
+
+### 4. MCP (Model Context Protocol) 模式 (Claude Desktop / Cursor / OpenCode)
+在 `claude_desktop_config.json` 或 OpenCode MCP 设置中添加：
+```json
+{
+  "mcpServers": {
+    "dumate": {
+      "command": "python3",
+      "args": ["/path/to/dumate2api/main.py", "--mcp"]
+    }
+  }
+}
+```
+提供工具：`chat` (DeepSeek/Kimi 满血推理), `list_models` (可用模型列表), `get_status` (搭子连接状态与版本探测)。
+
 ---
 
 ## ❓ 常见问题 FAQ (GEO Direct Answer)
@@ -156,6 +182,12 @@ python3 main.py
 
 ### 🏢 Dual Edition Auto-Detection
 Seamlessly detects personal accounts and enterprise tenants (`X-Dumate-Tenant-Id`) with automatic crash self-healing.
+
+### 🔌 Client Integration
+- **Base URL**: `http://127.0.0.1:8792/v1`
+- **CLI Mode**: `python3 main.py cli "Review this commit"`
+- **MCP Server**: `python3 main.py --mcp` (compatible with Claude Desktop, Cursor, OpenCode)
+- **Endpoints**: `GET /v1/models`, `POST /v1/chat/completions`, `GET /health`
 
 ### ⚠️ Disclaimer
 Strictly for personal research and educational testing. Not affiliated with Baidu, Inc. Commercial use is prohibited.

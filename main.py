@@ -2,16 +2,19 @@
 """
 百度搭子 Dumate2api 🚀
 将百度千帆“搭子”(DuMate.app) 本地推理能力封装为 100% 兼容 OpenAI 格式的高性能 2API 代理服务。
+支持 HTTP 2API、CLI 终端命令行、MCP (Model Context Protocol) 标准协议三模运行。
 
 【免责声明 / Disclaimer】
-  1. 本项目仅供个人学习、技术研究与接口兼容性测试使���，严禁用于商业用途、非法用途或生产环境。
+  1. 本项目仅供个人学习、技术研究与接口兼容性���试使用，严禁用于商业用途、非法用途或生产环境。
   2. 相关商标及底层服务版权均归百度 / 百度智能云官方所有。
   3. 使用者须严格遵守原服务商用户协议与服务条款，违规使用后果自负。
 
 功能特性:
   - 100% OpenAI 接口规范 (GET /v1/models, POST /v1/chat/completions)
   - 个人版 (Personal) & 企业版 (Enterprise) 双模自适应支持
-  - 自动探测本机 DuMate 动态运行端口与凭据，零配置开���即用
+  - CLI 命令行模式：支持单次提问、管道输入与交互式 REPL 终端对话
+  - MCP 服务模式：原生适配 Claude Desktop、Cursor、OpenCode MCP Stdio 标准
+  - 自动探测本机 DuMate 动态运行端口与凭据，零配置开箱即用
   - 客户端休眠/退出时自动自愈拉起，带真实 Socket 存活探测
   - 支持真流式 SSE (Server-Sent Events) 输出与规范收尾
   - 支持 Tool Calls 工具调用透传与 Vision 图文多模态
@@ -23,6 +26,7 @@ import sys
 import json
 import time
 import socket
+import argparse
 import subprocess
 import urllib.request
 import urllib.error
@@ -163,16 +167,14 @@ def ensure_dumate_running():
     if port:
         return port
 
-    # 支持环境变量强制指定跳过自动拉起
     if os.environ.get("DUMATE_AUTO_LAUNCH", "true").lower() == "false":
         return None
 
     try:
-        sys.stderr.write("[INFO] 百度搭子 (DuMate) 未在后台运行，��在自动拉起...\n")
+        sys.stderr.write("[INFO] 百度搭子 (DuMate) 未在后台运行，正在自动拉起...\n")
         if sys.platform == "darwin":
             subprocess.Popen(["open", "-a", "/Applications/DuMate.app"])
         elif sys.platform == "win32":
-            # Windows 常见安装路径探测
             win_paths = [
                 os.path.expandvars(r"%LOCALAPPDATA%\Programs\DuMate\DuMate.exe"),
                 r"C:\Program Files\DuMate\DuMate.exe"
@@ -182,7 +184,6 @@ def ensure_dumate_running():
                     subprocess.Popen([wp])
                     break
 
-        # 冷启动等待端口就绪（最大等待 25 秒）
         for _ in range(25):
             time.sleep(1)
             p = get_dumate_backend_port()
@@ -200,7 +201,6 @@ def discover_credentials():
     if _CREDENTIAL_CACHE["data"] and (now - _CREDENTIAL_CACHE["ts"] < 10):
         return _CREDENTIAL_CACHE["data"]
 
-    # 1. 优先读取显式环境变量
     account_id = os.environ.get("DUMATE_ACCOUNT_ID")
     inapp_key = os.environ.get("DUMATE_INAPP_KEY")
     user_id = os.environ.get("DUMATE_USER_ID")
@@ -208,7 +208,6 @@ def discover_credentials():
     tenant_id = os.environ.get("DUMATE_TENANT_ID")
     prd_source = os.environ.get("DUMATE_PRD_SOURCE")
 
-    # 2. 若未配置环境变量，从本地 Electron 日志自适应提取
     if not (account_id and inapp_key):
         log_paths = [
             os.path.expanduser("~/Library/Application Support/qianfan-desktop-app/log/electron.log"),
@@ -219,7 +218,6 @@ def discover_credentials():
             if not os.path.exists(lp):
                 continue
             try:
-                # 倒序读取最近日志段提取最新有效参数
                 with open(lp, "r", encoding="utf-8", errors="ignore") as f:
                     content = f.read()
                 for line in content.splitlines()[-3000:]:
@@ -238,18 +236,16 @@ def discover_credentials():
             except Exception:
                 pass
 
-    # 兜底默认值
     account_id = account_id or "01a1976b603d70fd8d92888097cad26d"
     inapp_key = inapp_key or "d1e6842afa4609a0b144a6e2943a70a57389a71e24c7428037a9557cd0d7ae11"
     device_id = device_id or "1|darwin.82e0d27872afb50d2a7dc041643dabd5be9192530b6efc72c14c408cf2421abf"
 
-    # 版本判断: 企业版 or 个人版
     is_enterprise = False
     if EDITION_MODE == "enterprise":
         is_enterprise = True
     elif EDITION_MODE == "personal":
         is_enterprise = False
-    else:  # auto 模式
+    else:
         is_enterprise = bool(tenant_id or prd_source == "enterprise")
 
     workspace_dir = os.path.expanduser(f"~/.qianfan/workspace/{account_id}")
@@ -269,7 +265,57 @@ def discover_credentials():
     _CREDENTIAL_CACHE["ts"] = now
     return creds
 
-# ==================== 请求处理类 ====================
+# ==================== 通用推理请求执行引擎 ====================
+
+def request_dumate_completion(messages, model="deepseek-v4.1", stream=False, extra_params=None):
+    """底层通用的百度搭子推理请求执行器"""
+    port = ensure_dumate_running()
+    if not port:
+        raise RuntimeError("百度搭子 (DuMate) 应用未启动且自动拉起超时，请先启动搭子桌面客户端。")
+
+    target_model = MODEL_MAP.get(str(model).lower(), model)
+    creds = discover_credentials()
+
+    payload = {
+        "model": target_model,
+        "messages": messages,
+        "stream": stream
+    }
+    if extra_params:
+        payload.update(extra_params)
+
+    upstream_url = f"http://127.0.0.1:{port}/api/qianfanproxy/v1/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer nokey",
+        "X-Dumate-Account-Id": creds["account_id"],
+        "X-Dumate-Device-Id": creds["device_id"],
+        "X-Dumate-Inapp-Key": creds["inapp_key"],
+        "X-Opencode-Directory": creds["workspace_dir"],
+        "User-Agent": "Dumate2API/1.1.0"
+    }
+
+    if creds["is_enterprise"]:
+        headers["X-Dumate-Prd-Source"] = "enterprise"
+        if creds["tenant_id"]:
+            headers["X-Dumate-Tenant-Id"] = creds["tenant_id"]
+
+    req = urllib.request.Request(upstream_url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    try:
+        resp = urllib.request.urlopen(req, timeout=300)
+        return resp
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", "replace")
+        try:
+            err_json = json.loads(err_body)
+            err_msg = err_json.get("error", {}).get("message") or err_body
+        except Exception:
+            err_msg = err_body
+        raise RuntimeError(f"DuMate Backend HTTP {e.code}: {err_msg}")
+    except Exception as e:
+        raise RuntimeError(f"Connection to DuMate failed: {str(e)}")
+
+# ==================== HTTP Server 模式 ====================
 
 class DumateProxyHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -302,7 +348,6 @@ class DumateProxyHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/")
 
-        # 健康探针端点
         if path in ("", "/health", "/ping"):
             port = get_dumate_backend_port()
             creds = discover_credentials()
@@ -310,7 +355,7 @@ class DumateProxyHandler(BaseHTTPRequestHandler):
             return self._json_response({
                 "status": "healthy" if port else "client_offline",
                 "service": "百度搭子 Dumate2api",
-                "version": "1.0.0",
+                "version": "1.1.0",
                 "port": PORT,
                 "dumate_backend_port": port,
                 "edition": edition_label,
@@ -319,7 +364,6 @@ class DumateProxyHandler(BaseHTTPRequestHandler):
                 "models": [m["id"] for m in CORE_MODELS]
             }, 200)
 
-        # ��型列表端点
         if path in ("/v1/models", "/models"):
             models_data = [
                 {
@@ -354,16 +398,6 @@ class DumateProxyHandler(BaseHTTPRequestHandler):
                 }
             }, 404)
 
-        port = ensure_dumate_running()
-        if not port:
-            return self._json_response({
-                "error": {
-                    "message": "百度搭子 (DuMate) 应用未启动且自动拉起超时，请先启动搭子桌面客户端。",
-                    "type": "dumate_offline",
-                    "code": 503
-                }
-            }, 503)
-
         length = int(self.headers.get("Content-Length", 0))
         try:
             body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
@@ -371,115 +405,90 @@ class DumateProxyHandler(BaseHTTPRequestHandler):
             return self._json_response({"error": {"message": f"Bad JSON: {str(e)}"}}, 400)
 
         raw_model = body.get("model", "auto")
-        target_model = MODEL_MAP.get(str(raw_model).lower(), raw_model)
-        body["model"] = target_model
-
-        creds = discover_credentials()
-
-        # 组装 DuMate 专属请求头 (兼顾个人版与企业版)
-        upstream_url = f"http://127.0.0.1:{port}/api/qianfanproxy/v1/chat/completions"
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer nokey",
-            "X-Dumate-Account-Id": creds["account_id"],
-            "X-Dumate-Device-Id": creds["device_id"],
-            "X-Dumate-Inapp-Key": creds["inapp_key"],
-            "X-Opencode-Directory": creds["workspace_dir"],
-            "User-Agent": "Dumate2API/1.0.0"
-        }
-
-        # 企业版专有 Header 注入
-        if creds["is_enterprise"]:
-            headers["X-Dumate-Prd-Source"] = "enterprise"
-            if creds["tenant_id"]:
-                headers["X-Dumate-Tenant-Id"] = creds["tenant_id"]
-
+        messages = body.get("messages", [])
         want_stream = bool(body.get("stream", False))
-        req_data = json.dumps(body).encode("utf-8")
+
+        extra_params = {}
+        for k in ("temperature", "top_p", "max_tokens", "tools", "tool_choice"):
+            if k in body and body[k] is not None:
+                extra_params[k] = body[k]
 
         try:
-            req = urllib.request.Request(upstream_url, data=req_data, headers=headers, method="POST")
-            res = urllib.request.urlopen(req, timeout=300)
-
-            if want_stream:
-                self.send_response(200)
-                self._send_cors_headers()
-                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-                self.send_header("Cache-Control", "no-cache")
-                self.send_header("Connection", "close")
-                self.send_header("X-Accel-Buffering", "no")
-                self.end_headers()
-
-                saw_finish = False
-                saw_done = False
-                for raw_line in res:
-                    try:
-                        self.wfile.write(raw_line)
-                        self.wfile.flush()
-                    except (BrokenPipeError, ConnectionResetError):
-                        break
-                    line = raw_line.decode(errors="replace").strip()
-                    if line.startswith("data: "):
-                        data_part = line[6:]
-                        if data_part == "[DONE]":
-                            saw_done = True
-                            continue
-                        try:
-                            j = json.loads(data_part)
-                            for ch in j.get("choices") or []:
-                                if ch.get("finish_reason"):
-                                    saw_finish = True
-                        except Exception:
-                            pass
-
-                # 规范收尾
-                if not saw_finish:
-                    fallback_chunk = {
-                        "id": "chatcmpl-dumate-tail",
-                        "object": "chat.completion.chunk",
-                        "created": int(time.time()),
-                        "model": raw_model,
-                        "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]
-                    }
-                    try:
-                        self.wfile.write(("data: " + json.dumps(fallback_chunk) + "\n\n").encode("utf-8"))
-                        self.wfile.flush()
-                    except Exception:
-                        pass
-
-                if not saw_done:
-                    try:
-                        self.wfile.write(b"data: [DONE]\n\n")
-                        self.wfile.flush()
-                    except Exception:
-                        pass
-                return
-
-            # 非流式处理
-            resp_body = res.read().decode("utf-8")
-            try:
-                parsed = json.loads(resp_body)
-                return self._json_response(parsed, 200)
-            except Exception:
-                self.send_response(200)
-                self._send_cors_headers()
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(resp_body.encode("utf-8"))
-
-        except urllib.error.HTTPError as e:
-            err_msg = e.read().decode("utf-8", "replace")
-            try:
-                err_json = json.loads(err_msg)
-                return self._json_response(err_json, e.code)
-            except Exception:
-                return self._json_response({"error": {"message": f"HTTP {e.code}: {err_msg[:300]}"}}, e.code)
+            res = request_dumate_completion(
+                messages=messages,
+                model=raw_model,
+                stream=want_stream,
+                extra_params=extra_params
+            )
         except Exception as e:
-            return self._json_response({"error": {"message": str(e)}}, 500)
+            return self._json_response({"error": {"message": str(e), "type": "dumate_error"}}, 500)
 
-# ==================== 主入口与服务启动 ====================
+        if want_stream:
+            self.send_response(200)
+            self._send_cors_headers()
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
 
-def main():
+            saw_finish = False
+            saw_done = False
+            for raw_line in res:
+                try:
+                    self.wfile.write(raw_line)
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    break
+                line = raw_line.decode(errors="replace").strip()
+                if line.startswith("data: "):
+                    data_part = line[6:]
+                    if data_part == "[DONE]":
+                        saw_done = True
+                        continue
+                    try:
+                        j = json.loads(data_part)
+                        for ch in j.get("choices") or []:
+                            if ch.get("finish_reason"):
+                                saw_finish = True
+                    except Exception:
+                        pass
+
+            if not saw_finish:
+                fallback_chunk = {
+                    "id": "chatcmpl-dumate-tail",
+                    "object": "chat.completion.chunk",
+                    "created": int(time.time()),
+                    "model": raw_model,
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]
+                }
+                try:
+                    self.wfile.write(("data: " + json.dumps(fallback_chunk) + "\n\n").encode("utf-8"))
+                    self.wfile.flush()
+                except Exception:
+                    pass
+
+            if not saw_done:
+                try:
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush()
+                except Exception:
+                    pass
+            return
+
+        resp_body = res.read().decode("utf-8")
+        try:
+            parsed = json.loads(resp_body)
+            return self._json_response(parsed, 200)
+        except Exception:
+            self.send_response(200)
+            self._send_cors_headers()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(resp_body.encode("utf-8"))
+
+def run_server():
+    """启动 HTTP 2API 服务"""
     creds = discover_credentials()
     port_alive = get_dumate_backend_port()
     edition_name = "企业版 (Enterprise)" if creds["is_enterprise"] else "个人版 (Personal)"
@@ -508,6 +517,309 @@ def main():
     except KeyboardInterrupt:
         print("\n[INFO] 服务已停止。")
         server.server_close()
+
+# ==================== CLI 命令行交互模式 ====================
+
+def run_cli(args):
+    """运行终端 CLI 命令行"""
+    prompt = args.prompt
+    if not prompt and not sys.stdin.isatty():
+        prompt = sys.stdin.read().strip()
+
+    model = args.model or "deepseek-v4.1"
+
+    if prompt:
+        messages = [{"role": "user", "content": prompt}]
+        if args.system:
+            messages.insert(0, {"role": "system", "content": args.system})
+
+        try:
+            resp = request_dumate_completion(messages=messages, model=model, stream=not args.no_stream)
+            if not args.no_stream:
+                for raw_line in resp:
+                    line = raw_line.decode("utf-8", "replace").strip()
+                    if line.startswith("data: "):
+                        data = line[6:]
+                        if data == "[DONE]":
+                            break
+                        try:
+                            d = json.loads(data)
+                            delta = (d.get("choices") or [{}])[0].get("delta", {})
+                            content = delta.get("content", "")
+                            if content:
+                                sys.stdout.write(content)
+                                sys.stdout.flush()
+                        except Exception:
+                            pass
+                sys.stdout.write("\n")
+            else:
+                body = json.loads(resp.read().decode("utf-8"))
+                content = body["choices"][0]["message"]["content"]
+                print(content)
+        except Exception as e:
+            sys.stderr.write(f"[ERROR] 执行失败: {e}\n")
+            sys.exit(1)
+        return
+
+    # 交互式 REPL 对话
+    print("=" * 60)
+    print(f"  🚀 百度搭子 (DuMate) CLI 对话模式 (模型: {model})")
+    print("  输入问题直接提问，输入 exit 或 quit 退出")
+    print("=" * 60)
+
+    history = []
+    if args.system:
+        history.append({"role": "system", "content": args.system})
+
+    while True:
+        try:
+            user_input = input("\n👤 You > ").strip()
+            if not user_input:
+                continue
+            if user_input.lower() in ("exit", "quit", "q"):
+                print("再见！")
+                break
+
+            history.append({"role": "user", "content": user_input})
+            sys.stdout.write("🤖 DuMate > ")
+            sys.stdout.flush()
+
+            resp = request_dumate_completion(messages=history, model=model, stream=True)
+            full_reply = ""
+            for raw_line in resp:
+                line = raw_line.decode("utf-8", "replace").strip()
+                if line.startswith("data: "):
+                    data = line[6:]
+                    if data == "[DONE]":
+                        break
+                    try:
+                        d = json.loads(data)
+                        delta = (d.get("choices") or [{}])[0].get("delta", {})
+                        content = delta.get("content", "")
+                        if content:
+                            full_reply += content
+                            sys.stdout.write(content)
+                            sys.stdout.flush()
+                    except Exception:
+                        pass
+            sys.stdout.write("\n")
+            history.append({"role": "assistant", "content": full_reply})
+        except (KeyboardInterrupt, EOFError):
+            print("\n会话已结束。")
+            break
+
+# ==================== MCP (Model Context Protocol) 模式 ====================
+
+def run_mcp():
+    """运行标准 Stdio 协议的 Model Context Protocol (MCP) Server"""
+    sys.stderr.write("[MCP] 百度搭子 Dumate2api MCP Server starting via stdio...\n")
+
+    def send_response(obj):
+        out = json.dumps(obj, ensure_ascii=False)
+        sys.stdout.write(out + "\n")
+        sys.stdout.flush()
+
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            continue
+
+        req_id = req.get("id")
+        method = req.get("method", "")
+        params = req.get("params", {})
+
+        if method == "initialize":
+            send_response({
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {
+                        "tools": {},
+                        "resources": {},
+                        "prompts": {}
+                    },
+                    "serverInfo": {
+                        "name": "dumate2api-mcp",
+                        "version": "1.1.0"
+                    }
+                }
+            })
+            continue
+
+        if method == "notifications/initialized":
+            continue
+
+        if method == "ping":
+            send_response({"jsonrpc": "2.0", "id": req_id, "result": {}})
+            continue
+
+        if method == "tools/list":
+            send_response({
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "tools": [
+                        {
+                            "name": "chat",
+                            "description": "调用百度千帆搭子 (DuMate) 满血大模型 (DeepSeek-V4.1 / Kimi-K3.1) 进行高深度编程、推理与长文本分析",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {
+                                    "prompt": {
+                                        "type": "string",
+                                        "description": "用户提示词或问题"
+                                    },
+                                    "model": {
+                                        "type": "string",
+                                        "enum": ["deepseek-v4.1", "kimi-k3.1-pro", "glm-5.3", "qwen-3.8-flash"],
+                                        "description": "调用的模型 (默认 deepseek-v4.1 满血���)"
+                                    },
+                                    "system_prompt": {
+                                        "type": "string",
+                                        "description": "可选的系统提示词"
+                                    }
+                                },
+                                "required": ["prompt"]
+                            }
+                        },
+                        {
+                            "name": "list_models",
+                            "description": "查询百度搭子当前支持的核心大模型清单与上下文特性",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {}
+                            }
+                        },
+                        {
+                            "name": "get_status",
+                            "description": "查询百度搭子客户端运行状态、端口探针与当前版本模式 (个人版 / 企业版)",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {}
+                            }
+                        }
+                    ]
+                }
+            })
+            continue
+
+        if method == "tools/call":
+            tool_name = params.get("name", "")
+            args = params.get("arguments", {})
+
+            if tool_name == "list_models":
+                info_text = json.dumps(CORE_MODELS, ensure_ascii=False, indent=2)
+                send_response({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": info_text}]
+                    }
+                })
+                continue
+
+            if tool_name == "get_status":
+                port = get_dumate_backend_port()
+                creds = discover_credentials()
+                status_data = {
+                    "backend_port": port,
+                    "is_running": bool(port),
+                    "edition": "enterprise" if creds["is_enterprise"] else "personal",
+                    "account_id": creds["account_id"]
+                }
+                send_response({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": json.dumps(status_data, ensure_ascii=False, indent=2)}]
+                    }
+                })
+                continue
+
+            if tool_name == "chat":
+                prompt = args.get("prompt", "")
+                model = args.get("model", "deepseek-v4.1")
+                system_prompt = args.get("system_prompt")
+
+                messages = []
+                if system_prompt:
+                    messages.append({"role": "system", "content": system_prompt})
+                messages.append({"role": "user", "content": prompt})
+
+                try:
+                    resp = request_dumate_completion(messages=messages, model=model, stream=False)
+                    data = json.loads(resp.read().decode("utf-8"))
+                    answer = data["choices"][0]["message"]["content"]
+                    send_response({
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {
+                            "content": [{"type": "text", "text": answer}]
+                        }
+                    })
+                except Exception as e:
+                    send_response({
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {
+                            "content": [{"type": "text", "text": f"Error: {str(e)}"}],
+                            "isError": True
+                        }
+                    })
+                continue
+
+            send_response({
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {
+                    "code": -32601,
+                    "message": f"Tool not found: {tool_name}"
+                }
+            })
+            continue
+
+        if req_id is not None:
+            send_response({"jsonrpc": "2.0", "id": req_id, "result": {}})
+
+# ==================== 统一主入口 ====================
+
+def main():
+    global PORT
+    parser = argparse.ArgumentParser(
+        description="百度搭子 Dumate2api: 百度千帆搭子 (DuMate.app) OpenAI 兼容 2API / CLI / MCP 三模服务",
+        formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    subparsers = parser.add_subparsers(dest="subcommand", help="运行模式")
+
+    server_parser = subparsers.add_parser("server", help="启动 HTTP 2API 服务 (默认模式)")
+    server_parser.add_argument("-p", "--port", type=int, default=PORT, help=f"监听端口 (默认 {PORT})")
+
+    cli_parser = subparsers.add_parser("cli", help="以终端命令行方式直接发起对话")
+    cli_parser.add_argument("prompt", nargs="?", default="", help="提问内容 (为空则进入交互式对话，也支持标准输入管道)")
+    cli_parser.add_argument("-m", "--model", default="deepseek-v4.1", help="指定模型 (默认 deepseek-v4.1)")
+    cli_parser.add_argument("-s", "--system", default="", help="指定系统指令 (System Prompt)")
+    cli_parser.add_argument("--no-stream", action="store_true", help="禁用流式打字输出，一次性打印结果")
+
+    subparsers.add_parser("mcp", help="以标准 Stdio Model Context Protocol (MCP) Server 模式启动")
+
+    parser.add_argument("--mcp", action="store_true", help="以标准 Stdio MCP Server 模式启动")
+    parser.add_argument("-p", "--port", type=int, default=PORT, help=f"HTTP 服务监听端口 (默认 {PORT})")
+
+    parsed_args = parser.parse_args()
+
+    if parsed_args.mcp or parsed_args.subcommand == "mcp":
+        run_mcp()
+    elif parsed_args.subcommand == "cli":
+        run_cli(parsed_args)
+    else:
+        if parsed_args.port:
+            PORT = parsed_args.port
+        run_server()
 
 if __name__ == "__main__":
     main()
