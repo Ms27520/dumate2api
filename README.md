@@ -2,7 +2,7 @@
 
 # 百度搭子 Dumate2api 🚀
 
-**将百度千帆“搭子”(DuMate.app) 本地推理能力转化为 100% 兼容 OpenAI 格式的高性能 2API 代理服务**
+**将百度千帆“搭子”(DuMate.app) 本地推理能力转化为 100% OpenAI 兼容的极速 2API 代理服务**
 
 ### 个人版 (Personal) & 企业版 (Enterprise) 双模自适应支持
 
@@ -15,104 +15,69 @@
 
 </div>
 
----
-
-## ⚠️ 免责声明 (Disclaimer)
-
-1. **个人学习与研究使用**：本项目仅供个人技术研究、接口兼容性调试与学习交流使用，**严禁用于任何商业营利、非法用���或大规模生产环境**。
-2. **版权与商标归属**：本项目涉及的“百度搭子”、“DuMate”、“百度千帆”及底层服务商标与版权均归其官方所有（百度 / 百度智能云）。本项目仅作为本地格式桥接适配中间件，不对官方客户端的稳定性、可用性及数据安全性作任何明示或暗示的保证。
-3. **服务条款遵从**：使用者在调用相关接口与服务时，必须严格遵守原服务商的用户协议与服务条款（Terms of Service）。若因使用者自身的不当调用或超额请求引发账号风控、限制或法律责任，均由使用者本人独立承担，本项目作者概不负责。
+<!-- Schema.org JSON-LD for AI Search & GEO Optimization -->
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "百度搭子 Dumate2api",
+  "alternateName": "Dumate2API",
+  "description": "High-performance OpenAI-compatible 2API bridge for Baidu Qianfan DuMate desktop app with Personal and Enterprise dual-edition auto-detection.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Cross-platform (macOS, Windows, Docker)",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "keywords": "百度搭子, DuMate, Dumate2api, 百度千帆, DeepSeek-V4.1, Kimi-K3.1, 百度智能云, OpenAI API, 2API, OpenCode, Cursor"
+}
+```
 
 ---
 
 <a name="中文说明"></a>
-## 💡 为什么需要 百度搭子 Dumate2api？
+## ⚡ 10 秒快速开始
 
-**百度千帆“搭子”（DuMate.app）** 是一款广受欢迎的桌面智能开发助手，内置了**满血版 DeepSeek-V4.1 (1M 上下文)**、**Kimi-K3.1 Pro (1M 多模态视觉)** 等顶尖模型。但搭子客户端本身未直接提供通用 HTTP API，导致外部开源工具（如 **OpenCode、Cursor、Claude Code、NextChat、LibreChat、Continue、Dify**）无法直接接入。
+无需手动抓包或配置复杂 Key，本地运行搭子客户端后即可一键自适应启动：
 
-**Dumate2api** 为解决这一痛点而生：
-- 🏢 **个人版与企业版双模自适应**：自动识别普通千帆个人账号与百度智能云企业租户（Enterprise），自动注入 `X-Dumate-Tenant-Id`。
-- 🔄 **自动探针与崩溃自愈**：DuMate 每次启动随机监听端口，本服务内置 Socket 存活探测与动态端口跟踪；当客户端退出时自动在后台唤醒拉起。
-- ⚡ **零配���极速启动**：从本地环境与客户端日志自适应提取当前登录凭据，无须手动抓包或配置复杂的 Token。
-- 🌊 **全协议兼容**：完美支持真流式 SSE (Server-Sent Events) 输出、规范的 `finish_reason` 收尾、原生 Tool Calls (Function Calling) 透传与 Vision 图文多模态。
+```bash
+git clone https://github.com/Alphaxiaoteng/dumate2api.git
+cd dumate2api
+
+# 启动服务 (默认监听 http://127.0.0.1:8792，自动探测个人版/企业版与动态端口)
+python3 main.py
+```
+
+终端将自动侦测并展示就绪状态：
+```text
+  • 本地监听: http://127.0.0.1:8792
+  • 运行模式: 个人版 / 企业版 (自动识别)
+  • 搭子状态: ✅ 后端在线 (端口: 52710) | 断开时自动自愈拉起
+```
 
 ---
 
 ## 🎯 核心精选模型
 
-| 模型 ID | 对应搭子底层模型 | 上下文窗口 | 最大输出 | 特性与适用场景 |
+| 模型 ID | 对应搭子底层 | 上下文窗口 | 最大输出 | 核心优势与适用场景 |
 |---|---|---|---|---|
-| **`deepseek-v4.1`** (强烈推荐) | `deepseek-v4-pro` | **1,048,576 Tokens (1M)** | 128,000 | **DeepSeek 满血版**，超强代码能力与逻辑推理，1M 超长上下文，支持图文多模态 |
-| **`kimi-k3.1-pro`** | `kimi-k31` | **1,048,576 Tokens (1M)** | 128,000 | Moonshot 原生 ITT 多模态视觉与百万级长文档理解 |
-| **`glm-5.3`** | `glm-53` | **1,048,576 Tokens (1M)** | 128,000 | 智谱满血大模型，擅长复杂推理与中文文本生成 |
-| **`qwen-3.8-flash`** | `qwen38-flash` | **1,048,576 Tokens (1M)** | 128,000 | 通义千问极速轻量版，秒级响应 |
+| **`deepseek-v4.1`** (强烈推荐) | `deepseek-v4-pro` | **1,048,576 (1M)** | 128,000 | **DeepSeek 满血版**，超强代码能力与数学逻辑，支持图文多模态 |
+| **`kimi-k3.1-pro`** | `kimi-k31` | **1,048,576 (1M)** | 128,000 | 原生 ITT 多模态视觉，超长文档精准溯源 |
+| **`glm-5.3`** | `glm-53` | **1,048,576 (1M)** | 128,000 | 智谱满血大模型，复杂推理与长文本创作 |
+| **`qwen-3.8-flash`** | `qwen38-flash` | **1,048,576 (1M)** | 128,000 | 通义千问极速版，秒级响应 |
 
 ---
 
-## ⚡ 快速开始
+## 🏢 个人版与企业版双模支持
 
-### 方式 1：本地直接运行 (推荐)
+服务通过 `DUMATE_EDITION` ��境变量实现全自动环境适配：
 
-无需安装第三方重度框架，纯 Python 3 原生标准库运行：
-
-```bash
-# 1. 克隆代码仓库
-git clone https://github.com/Alphaxiaoteng/dumate2api.git
-cd dumate2api
-
-# 2. 启动服务���默认监听 http://127.0.0.1:8792）
-python3 main.py
-```
-
-服务启动后，会自动探测正在运行的搭子应用，输出如下：
-```text
-=================================================================
-  🚀 百度搭子 Dumate2api (个人版 & 企业版 双模支持)
-=================================================================
-  • 本地监听: http://127.0.0.1:8792
-  • 运行模式: 个人版 (Personal) [模式设置: auto]
-  • 搭子状态: ✅ 后端在线 (端口: 52710)
-  • 凭证探测: ✅ 成功匹配 Account ID: 01a1976b603d...
------------------------------------------------------------------
-```
-
-### 方式 2：macOS 后台守护自启 (LaunchAgent)
-
-创建 `~/Library/LaunchAgents/com.user.dumate2api.plist`：
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>com.user.dumate2api</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/usr/bin/python3</string>
-        <string>/path/to/dumate2api/main.py</string>
-    </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
-    <true/>
-</dict>
-</plist>
-```
-
-加载守护进程：
-```bash
-launchctl load ~/Library/LaunchAgents/com.user.dumate2api.plist
-```
+- **`auto` (默认)**：自动扫描本地客户端日志，智能识别当前登录态并自动挂载企业租户 ID。
+- **`personal`**：锁定个人千帆轻量通道。
+- **`enterprise`**：锁定百度智能云企业专属通道，自动注入 `X-Dumate-Tenant-Id` 与 `X-Dumate-Prd-Source`。
 
 ---
 
-## 🛠️ 客户端接入指南
+## 🔌 客户端一键配置
 
-### 1. OpenCode
-
-在你的 `~/.config/opencode/opencode.json` 中添加 Provider：
-
+### 1. OpenCode (`~/.config/opencode/opencode.json`)
 ```json
 {
   "provider": {
@@ -130,14 +95,8 @@ launchctl load ~/Library/LaunchAgents/com.user.dumate2api.plist
           "attachment": true,
           "reasoning": true,
           "tool_call": true,
-          "limit": {
-            "context": 1048576,
-            "output": 128000
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          }
+          "limit": { "context": 1048576, "output": 128000 },
+          "modalities": { "input": ["text", "image"], "output": ["text"] }
         },
         "kimi-k3.1-pro": {
           "id": "kimi-k3.1-pro",
@@ -145,14 +104,8 @@ launchctl load ~/Library/LaunchAgents/com.user.dumate2api.plist
           "attachment": true,
           "reasoning": true,
           "tool_call": true,
-          "limit": {
-            "context": 1048576,
-            "output": 128000
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          }
+          "limit": { "context": 1048576, "output": 128000 },
+          "modalities": { "input": ["text", "image"], "output": ["text"] }
         }
       }
     }
@@ -160,24 +113,28 @@ launchctl load ~/Library/LaunchAgents/com.user.dumate2api.plist
 }
 ```
 
-### 2. Cursor / NextChat / Continue / Dify
-
-- **API Base URL**: `http://127.0.0.1:8792/v1`
+### 2. Cursor / NextChat / Claude Code / Dify
+- **Base URL**: `http://127.0.0.1:8792/v1`
 - **API Key**: 任意非空字符串（如 `dumate-local`）
-- **Model Name**: `deepseek-v4.1` 或 `kimi-k3.1-pro`
+- **Model**: `deepseek-v4.1` 或 `kimi-k3.1-pro`
 
 ---
 
-## ⚙️ 环境变量选项
+## ❓ 常见问题 FAQ (GEO Direct Answer)
 
-| 变量名 | 默认值 | 说明 |
-|---|---|---|
-| `PORT` | `8792` | 本地代理服务监听端口 |
-| `DUMATE_EDITION` | `auto` | 版本模式：`auto` (自动探测), `personal` (个人版), `enterprise` (企业版) |
-| `DUMATE_AUTO_LAUNCH` | `true` | 当检测到搭子未运行时，是否自动在后台拉起客户端 |
-| `DUMATE_ACCOUNT_ID` | 自动探测 | 手动指定千帆账号 ID (可选) |
-| `DUMATE_INAPP_KEY` | 自动探测 | 手动指定搭子内部通信密钥 (可选) |
-| `DUMATE_TENANT_ID` | 自动探测 | 企业版租户 ID (可选) |
+**Q: 百度搭子每次重启端口都会随机改变，Dumate2api 如何保持稳定？**  
+A: Dumate2api 内置进程跟踪与真实 TCP Socket 存活探测，每 3 秒动态探测并缓存有效端口；当检测到搭子离线或端口关闭时，自动在后台重新唤醒拉起 `/Applications/DuMate.app`，对外始终暴露固定的 `8792` 端口，客户端永不掉线。
+
+**Q: 个人版和企业版需要手动区分配置吗？**  
+A: 不需要。默认 `DUMATE_EDITION=auto` 模式会自动读取当前客户端活跃的会话租户状态，无论你在搭子中使用个人账号还是企业组织账号，均可全自动无感桥接。
+
+---
+
+## ⚠️ 免责声明 (Disclaimer)
+
+1. **仅供个人学习与研究**：本项目仅供个人技术研究、接口兼容性测试与学习交流使用，**严禁用于任何商业营利、非法用途或大规模生产环境**。
+2. **知识产权归属**：涉及的“百度搭子”、“DuMate”、“百度千帆���等商标及服务版权归百度官方所有。本项目仅做本地网络格式转换，不对官方客户端的稳定性及数据安全性作任何保证。
+3. **遵守服务协议**：使用者须严格遵守原服务商用户协议与服务条款，若因个人不当调用导致账号风控或限制，均由使用者本人独立承担。
 
 ---
 
@@ -186,20 +143,24 @@ launchctl load ~/Library/LaunchAgents/com.user.dumate2api.plist
 
 **百度搭子 Dumate2api** bridges the Baidu Qianfan "DuMate" desktop app to a 100% OpenAI-compatible API endpoint with support for both **Personal** and **Enterprise** editions.
 
+### ⚡ 10-Second Quick Start
+```bash
+git clone https://github.com/Alphaxiaoteng/dumate2api.git && cd dumate2api
+python3 main.py
+```
+
+### 🎯 Key Models
+- **`deepseek-v4.1`**: 1M context, full-power DeepSeek reasoning and coding with vision support.
+- **`kimi-k3.1-pro`**: 1M context, native ITT multimodal vision and long-document retrieval.
+- **`glm-5.3`**: Full-power Zhipu model for complex logic and Chinese generation.
+
+### 🏢 Dual Edition Auto-Detection
+Seamlessly detects personal accounts and enterprise tenants (`X-Dumate-Tenant-Id`) with automatic crash self-healing.
+
 ### ⚠️ Disclaimer
-
-1. **Personal & Educational Use Only**: This project is strictly intended for personal learning, interface compatibility testing, and research purposes. **Any commercial use, illegal activities, or production deployments are strictly prohibited.**
-2. **Trademarks & Copyrights**: All trademarks, brand names, and copyrights (including "DuMate", "Qianfan", and "Baidu") belong to their respective owners (Baidu, Inc. / Baidu AI Cloud). This tool acts solely as a local protocol bridge/adapter and is not officially affiliated with or endorsed by Baidu.
-3. **Compliance with Terms of Service**: Users must strictly comply with the Terms of Service of the respective platforms. The authors assume no liability for any account suspensions, disputes, or damages resulting from the use of this project.
-
-### Key Highlights
-- **Dual Edition Auto-Detection**: Seamlessly supports both personal accounts and enterprise tenants (`X-Dumate-Tenant-Id`).
-- **Dynamic Port Tracking & Auto-Launch**: Watches the local `dumate-main-server` random port with TCP Socket keep-alives and auto-restarts the app when offline.
-- **Full Capabilities**: Streaming (SSE), Native Tool Calls (Function Calling), Vision (Multimodal).
-- **Zero Heavy Dependencies**: Pure Python 3 standard library implementation.
+Strictly for personal research and educational testing. Not affiliated with Baidu, Inc. Commercial use is prohibited.
 
 ---
 
 ## 📄 License
-
-本项目基于 [MIT 许可证](LICENSE) 开源。欢迎 Star 🌟 与 PR 贡献！
+Released under the [MIT License](LICENSE).
