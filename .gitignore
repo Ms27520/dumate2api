@@ -25,3 +25,15 @@ logs/
 .vscode/
 *.swp
 *.swo
+
+# Runtime data (caps / balance cache)
+data/
+
+# uv / build
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# 与 Windows 侧 .venv 并存的 WSL 环境
+.venv-wsl/
